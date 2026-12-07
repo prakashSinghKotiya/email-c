@@ -7,7 +7,7 @@ import rateLimit from "express-rate-limit";
 import mongoose from "mongoose";
 import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
-import { redis } from "./lib/redis.js";
+import { getRedisClient } from "./lib/redis.js";
 import { startEmailWorker } from "./workers/emailWorker.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./modules/auth/routes.js";
@@ -20,10 +20,21 @@ const app = express();
 
 app.set("trust proxy", 1);
 
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
+
+const allowedOrigin = env.FRONTEND_URL.replace(/\/+$/, "");
 app.use(
   cors({
-    origin: env.FRONTEND_URL,
+    origin(origin, callback) {
+      if (!origin || origin.replace(/\/+$/, "") === allowedOrigin) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
   })
 );
@@ -43,15 +54,24 @@ app.use(
 app.get("/health", async (_req, res) => {
   try {
     await connectDB();
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        status: "error",
+        db: "disconnected",
+      });
+    }
+
+    const redis = getRedisClient();
     await Promise.race([
       redis.ping(),
       new Promise((_, reject) =>
         setTimeout(() => reject(new Error("Redis ping timed out")), 2000)
       ),
     ]);
+
     return res.json({
       status: "ok",
-      db: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+      db: "connected",
       redis: "ok",
     });
   } catch (err) {

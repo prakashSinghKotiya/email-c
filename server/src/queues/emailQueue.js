@@ -1,8 +1,11 @@
 import { Queue } from "bullmq";
-import { redis } from "../lib/redis.js";
+import { getRedisClient } from "../lib/redis.js";
 
-export const emailQueue =
-  globalThis._emailQueue ??
-  (globalThis._emailQueue = new Queue("email", {
-    connection: redis,
-  }));
+export function getEmailQueue() {
+  if (!globalThis._emailQueue) {
+    globalThis._emailQueue = new Queue("email", {
+      connection: getRedisClient(),
+    });
+  }
+  return globalThis._emailQueue;
+}

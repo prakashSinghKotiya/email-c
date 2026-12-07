@@ -4,7 +4,7 @@ import { Contact } from "../../models/Contact.js";
 import { Match } from "../../models/Match.js";
 import { EmailJob } from "../../models/EmailJob.js";
 import { askJson } from "../../lib/llm.js";
-import { emailQueue } from "../../queues/emailQueue.js";
+import { getEmailQueue } from "../../queues/emailQueue.js";
 
 export const draftsSchema = z.object({
   contactIds: z
@@ -142,6 +142,7 @@ export async function sendEmails(req, res) {
     return res.status(400).json({ error: "No eligible DRAFT emails found" });
   }
 
+  const emailQueue = getEmailQueue();
   const queued = [];
   for (const emailJob of emails) {
     emailJob.status = "QUEUED";

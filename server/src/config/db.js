@@ -6,8 +6,14 @@ const cache =
   (globalThis._mongooseCache = { conn: null, promise: null });
 
 export async function connectDB() {
-  if (cache.conn && mongoose.connection.readyState === 1) {
-    return cache.conn;
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
+
+  // Clear stale cached promise if connection dropped so we actually reconnect
+  if (mongoose.connection.readyState !== 2) {
+    cache.promise = null;
+    cache.conn = null;
   }
 
   if (!cache.promise) {
@@ -21,6 +27,7 @@ export async function connectDB() {
       })
       .catch((err) => {
         cache.promise = null;
+        cache.conn = null;
         throw err;
       });
   }

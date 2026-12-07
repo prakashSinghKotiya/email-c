@@ -3,13 +3,18 @@ import { env } from "../config/env.js";
 
 const ACCESS_MAX_AGE_MS = 15 * 60 * 1000;
 const REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const isProd = env.NODE_ENV === "production";
+
+const isHttpsDeployment =
+  env.NODE_ENV === "production" ||
+  process.env.VERCEL === "1" ||
+  env.FRONTEND_URL.startsWith("https://");
 
 function cookieOptions(maxAge) {
   return {
     httpOnly: true,
-    sameSite: isProd ? "none" : "lax",
-    secure: isProd,
+    path: "/",
+    sameSite: isHttpsDeployment ? "none" : "lax",
+    secure: isHttpsDeployment,
     ...(maxAge !== undefined ? { maxAge } : {}),
   };
 }
