@@ -37,8 +37,14 @@ export async function authenticate(req, res, next) {
     const accessToken = extractAccessToken(req);
 
     if (accessToken) {
+      let payload = null;
       try {
-        const payload = verifyAccessToken(accessToken);
+        payload = verifyAccessToken(accessToken);
+      } catch {
+        payload = null;
+      }
+
+      if (payload?.sub) {
         const session = await Session.findOne({ accessToken });
         if (session) {
           const user = await User.findById(payload.sub);
@@ -56,8 +62,6 @@ export async function authenticate(req, res, next) {
             return next();
           }
         }
-      } catch {
-        // Access token invalid or expired; fall through to refresh token flow
       }
     }
 

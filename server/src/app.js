@@ -1,26 +1,24 @@
+import { pathToFileURL } from "node:url";
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
+import mongoose from "mongoose";
 import { env } from "./config/env.js";
+import { connectDB } from "./config/db.js";
+import { redis } from "./lib/redis.js";
+import { startEmailWorker } from "./workers/emailWorker.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./modules/auth/routes.js";
 import resumeRoutes from "./modules/resume/routes.js";
 import contactRoutes from "./modules/contacts/routes.js";
 import matchRoutes from "./modules/matches/routes.js";
 import emailRoutes from "./modules/emails/routes.js";
-import { connectDB } from "./config/db.js";
-import { startEmailWorker } from "./workers/emailWorker.js";
 
 const app = express();
-try{
-  await connectDB();
-}catch(err){ console.log("db error")}
-  
-  startEmailWorker();
 
-  
+app.set("trust proxy", 1);
 
 app.use(helmet());
 app.use(
@@ -42,8 +40,36 @@ app.use(
   })
 );
 
-app.get("/health", (_req, res) => {
-  res.json({ status: "ok" });
+app.get("/health", async (_req, res) => {
+  try {
+    await connectDB();
+    await Promise.race([
+      redis.ping(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Redis ping timed out")), 2000)
+      ),
+    ]);
+    return res.json({
+      status: "ok",
+      db: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+      redis: "ok",
+    });
+  } catch (err) {
+    return res.status(503).json({
+      status: "error",
+      error: err?.message || "Service unavailable",
+    });
+  }
+});
+
+// Ensure MongoDB connection is ready for API routes (important for serverless cold starts)
+app.use(async (_req, _res, next) => {
+  try {
+    await connectDB();
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 });
 
 app.use("/auth", authRoutes);
@@ -58,6 +84,23 @@ app.use((_req, res) => {
 
 app.use(errorHandler);
 
-app.listen(env.PORT, () => {
-    console.log(`Server listening on port ${env.PORT} (TEST_MODE=${env.TEST_MODE})`);
-  });
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  connectDB()
+    .then(() => {
+      startEmailWorker();
+      app.listen(env.PORT, () => {
+        console.log(
+          `Server listening on port ${env.PORT} (TEST_MODE=${env.TEST_MODE})`
+        );
+      });
+    })
+    .catch((err) => {
+      console.error("Failed to start server:", err);
+      process.exit(1);
+    });
+}
+
+export default app;

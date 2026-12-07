@@ -3,12 +3,13 @@ import { env } from "../config/env.js";
 
 const ACCESS_MAX_AGE_MS = 15 * 60 * 1000;
 const REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const isProd = env.NODE_ENV === "production";
 
 function cookieOptions(maxAge) {
   return {
     httpOnly: true,
-    sameSite: "none",
-    secure: env.NODE_ENV === "production",
+    sameSite: isProd ? "none" : "lax",
+    secure: isProd,
     ...(maxAge !== undefined ? { maxAge } : {}),
   };
 }

@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { Worker, UnrecoverableError } from "bullmq";
 import { env } from "../config/env.js";
 import { connectDB } from "../config/db.js";
-import { createRedisConnection } from "../lib/redis.js";
+import { getWorkerRedisConnection } from "../lib/redis.js";
 import { sendMail } from "../lib/mailer.js";
 import { EmailJob } from "../models/EmailJob.js";
 import { User } from "../models/User.js";
@@ -66,8 +66,17 @@ async function processEmailJob(job) {
 }
 
 export function startEmailWorker() {
+  if (process.env.VERCEL) {
+    console.log("Skipping BullMQ worker startup in serverless environment");
+    return null;
+  }
+
+  if (globalThis._emailWorker) {
+    return globalThis._emailWorker;
+  }
+
   const worker = new Worker("email", processEmailJob, {
-    connection: createRedisConnection(),
+    connection: getWorkerRedisConnection(),
     concurrency: 3,
     limiter: { max: 10, duration: 60000 },
   });
@@ -80,6 +89,7 @@ export function startEmailWorker() {
     console.error(`Email job ${job?.id} failed: ${err?.message}`);
   });
 
+  globalThis._emailWorker = worker;
   console.log("Email worker started");
   return worker;
 }
