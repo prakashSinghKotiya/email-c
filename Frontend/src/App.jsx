@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { useAuth } from "./context/useAuth.js";
-import Layout from "./components/Layout.jsx";
+import Layout from "./Components/Layout.jsx";
 import Login from "./Pages/Login.jsx";
 import Home from "./Pages/Home.jsx";
 import FetchedData from "./Pages/FetchedData.jsx";
